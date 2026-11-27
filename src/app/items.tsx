@@ -77,47 +77,6 @@ const TABLE_COLUMNS = [
   { key: "updated_by", label: "Updated By", width: 110 },
 ];
 
-const INITIAL_FALLBACK_ITEMS: ItemRecord[] = [
-  {
-    id: "item-1",
-    item_name: "COTTON CANVAS 10 OZ",
-    vendor_item_name: "CC-10-RAW",
-    vendor_name: "Mahabir Textiles",
-    min_qty: 100,
-    max_qty: 500,
-    closing_stock: 240,
-    in_transit: 50,
-    out_transit: 20,
-    stock_36: 170,
-    item_url: "https://mahabir.com",
-    item_name_2: "CANVAS 10OZ NATURAL",
-    item_name_3: "FABRIC CANVAS 10",
-    item_name_4: "",
-    item_name_5: "",
-    created_at: new Date().toISOString(),
-    added_by: "Admin",
-  },
-  {
-    id: "item-2",
-    item_name: "POLYESTER D-600 BLACK",
-    vendor_item_name: "PLY-600-BLK",
-    vendor_name: "Apex Synthetics",
-    min_qty: 50,
-    max_qty: 300,
-    closing_stock: 120,
-    in_transit: 0,
-    out_transit: 15,
-    stock_36: 105,
-    item_url: "",
-    item_name_2: "600D POLY BLK",
-    item_name_3: "",
-    item_name_4: "",
-    item_name_5: "",
-    created_at: new Date().toISOString(),
-    added_by: "Admin",
-  },
-];
-
 export default function ItemsMasterScreen() {
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
@@ -252,25 +211,29 @@ export default function ItemsMasterScreen() {
       }
 
       // 2. Fetch from Supabase table 'items'
-      let fetched: ItemRecord[] | null = null;
+      let fetched: any[] | null = null;
       try {
         const { data, error } = await supabase
           .from("items")
           .select("*")
           .order("item_name", { ascending: true });
 
-        if (!error && data && data.length > 0) {
-          fetched = data as ItemRecord[];
+        if (!error && Array.isArray(data)) {
+          fetched = data;
           try {
-            localStorage.setItem("mahabir_cached_items", JSON.stringify(data));
+            if (data.length > 0) {
+              localStorage.setItem("mahabir_cached_items", JSON.stringify(data));
+            } else {
+              localStorage.removeItem("mahabir_cached_items");
+            }
           } catch {}
         }
       } catch (e) {
         console.warn("Supabase items fetch warning:", e);
       }
 
-      // 3. Fallback to cached items or initial fallback
-      if (!fetched || fetched.length === 0) {
+      // 3. Fallback to cached items only if network error occurred
+      if (fetched === null) {
         try {
           const cached = localStorage.getItem("mahabir_cached_items");
           if (cached) {
@@ -279,16 +242,50 @@ export default function ItemsMasterScreen() {
         } catch {}
       }
 
-      if (!fetched || fetched.length === 0) {
-        fetched = INITIAL_FALLBACK_ITEMS;
+      const sourceList = fetched || [];
+
+      // 4. Fetch In/Out totals from stock_transactions to calculate exact closing stock
+      const inOutMap: Record<string, number> = {};
+      try {
+        const { data: txs } = await supabase
+          .from("stock_transactions")
+          .select("item_name, type, quantity");
+
+        (txs || []).forEach((t) => {
+          const k = (t.item_name || "").trim().toLowerCase();
+          if (!k) return;
+          if (!inOutMap[k]) inOutMap[k] = 0;
+          const q = Number(t.quantity || 0);
+          if (t.type === "In") inOutMap[k] += q;
+          else if (t.type === "Out") inOutMap[k] -= q;
+        });
+      } catch (txErr) {
+        console.warn("Stock transactions fetch warning in items:", txErr);
       }
 
-      setItems(fetched);
+      // Map & Enrich items with calculated closing stock, min, and max
+      const enrichedItems: ItemRecord[] = sourceList.map((it: any) => {
+        const k = (it.item_name || "").trim().toLowerCase();
+        const calculatedStock = inOutMap[k] !== undefined
+          ? Math.max(0, inOutMap[k])
+          : Number(it.closing_stock ?? it.current_stock ?? 0);
+
+        return {
+          ...it,
+          min_qty: Number(it.min_qty ?? it.min ?? 0),
+          max_qty: Number(it.max_qty ?? it.max ?? 0),
+          vendor_name: it.vendor_name || it.name_of_vendor || null,
+          vendor_item_name: it.vendor_item_name || it.vendor_item || null,
+          closing_stock: calculatedStock,
+        };
+      });
+
+      setItems(enrichedItems);
 
       // Collect distinct vendors
       const uniqueVendors = Array.from(
         new Set(
-          fetched
+          enrichedItems
             .map((i) => i.vendor_name?.trim())
             .filter((v): v is string => Boolean(v && v.length > 0))
         )
@@ -296,7 +293,7 @@ export default function ItemsMasterScreen() {
       setVendorsList(uniqueVendors);
     } catch (err: any) {
       console.error("Load items error:", err);
-      setItems(INITIAL_FALLBACK_ITEMS);
+      setItems([]);
     } finally {
       setLoading(false);
     }

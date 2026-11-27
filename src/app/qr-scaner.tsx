@@ -26,6 +26,12 @@ import {
 } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../services/supabase";
+import {
+  fetchAllStockTransactions,
+  insertStockTransactionSchemaSafe,
+  normalizeTxType,
+  updateItemStockSchemaSafe,
+} from "../utils/stock-db";
 
 export type ScannedPayload = {
   raw: string;
@@ -279,9 +285,11 @@ export default function QrScannerScreen() {
     const nowIso = new Date().toISOString();
     const qty = payload.quantity;
     const estCode = payload.serialNo ? `S/N: ${payload.serialNo}` : "QR-SCAN";
+    const cleanPayloadName = payload.itemName.trim();
 
     try {
-      // 1. Fetch item from items table to get current closing stock
+      // 1. Fetch item from items table to get canonical name & closing stock
+      let canonicalItemName = cleanPayloadName;
       let currentStock = 0;
       let matchedItemCode = "";
 
@@ -289,12 +297,31 @@ export default function QrScannerScreen() {
         const { data: itemData } = await supabase
           .from("items")
           .select("item_name, vendor_item_name, closing_stock")
-          .ilike("item_name", payload.itemName)
+          .ilike("item_name", cleanPayloadName)
           .maybeSingle();
 
         if (itemData) {
-          currentStock = Number(itemData.closing_stock || 0);
+          canonicalItemName = itemData.item_name || cleanPayloadName;
           matchedItemCode = itemData.vendor_item_name || "";
+          currentStock = Number(itemData.closing_stock || 0);
+        }
+
+        // Calculate live sum across ALL matching transactions (paginated, supports type & in_out)
+        const { data: txs } = await fetchAllStockTransactions(
+          supabase,
+          canonicalItemName
+        );
+
+        if (txs && txs.length > 0) {
+          let sumIn = 0;
+          let sumOut = 0;
+          txs.forEach((t) => {
+            const norm = normalizeTxType(t);
+            const q = Number(t.quantity || 0);
+            if (norm === "In") sumIn += q;
+            else sumOut += q;
+          });
+          currentStock = Math.max(0, sumIn - sumOut);
         }
       } catch (e) {
         console.warn("Item lookup fallback:", e);
@@ -306,46 +333,54 @@ export default function QrScannerScreen() {
           "Insufficient Stock",
           `Available stock is only ${currentStock}, but you are trying to scan OUT ${qty} units.`
         );
-        setIsSubmitting(false);
         return false;
       }
 
-      // 2. Append transaction record into stock_transactions
-      const { error: txError } = await supabase.from("stock_transactions").insert({
-        item_name: payload.itemName,
-        item_code: matchedItemCode,
-        type: payload.type,
-        quantity: qty,
-        user_email: currentUserEmail,
-        est_code: estCode,
-        created_at: nowIso,
-      });
-
-      if (txError) {
-        console.warn("Supabase tx insert fallback:", txError.message);
-      }
-
-      // 3. Update closing_stock in items table
+      // 2. Calculate new stock
       const stockDelta = payload.type === "In" ? qty : -qty;
       const newStock = Math.max(0, currentStock + stockDelta);
 
-      try {
-        await supabase
-          .from("items")
-          .update({
-            closing_stock: newStock,
-            updated_at: nowIso,
-            updated_by: currentUserEmail,
-          })
-          .ilike("item_name", payload.itemName);
-      } catch (e) {
-        console.warn("Stock update fallback:", e);
+      // 3. Append transaction record into stock_transactions (schema-safe across App & Sheet columns)
+      const todayDate = nowIso.split("T")[0];
+      const { error: txError } = await insertStockTransactionSchemaSafe(
+        supabase,
+        {
+          item_name: canonicalItemName,
+          item_code: matchedItemCode,
+          type: payload.type,
+          in_out: payload.type,
+          quantity: qty,
+          user_email: currentUserEmail,
+          user_name: currentUserEmail,
+          est_code: estCode,
+          est_no: estCode,
+          client_name: "",
+          previous_stock: currentStock,
+          new_stock: newStock,
+          created_at: nowIso,
+          timestamp: nowIso,
+          entry_date: todayDate,
+          date: todayDate,
+        }
+      );
+
+      if (txError) {
+        notify("Save Failed", `Supabase me entry save nahi hui: ${txError}`);
+        return false;
       }
 
-      // 4. Update Recent Scans State
+      // 4. Update closing_stock in items table (schema-safe)
+      await updateItemStockSchemaSafe(
+        supabase,
+        canonicalItemName,
+        newStock,
+        currentUserEmail
+      );
+
+      // 5. Update Recent Scans State
       const newRecent: RecentScanItem = {
         id: "scan-" + Date.now(),
-        itemName: payload.itemName,
+        itemName: canonicalItemName,
         type: payload.type,
         quantity: qty,
         serialNo: payload.serialNo,
@@ -359,7 +394,7 @@ export default function QrScannerScreen() {
 
       setRecentScans((prev) => [newRecent, ...prev.slice(0, 19)]);
       showFeedbackToast(
-        `✅ [${payload.type}] ${payload.itemName} (Qty: ${qty}) saved to IMS!`
+        `✅ [${payload.type}] ${canonicalItemName} (Qty: ${qty}) saved to IMS!`
       );
       return true;
     } catch (err: any) {

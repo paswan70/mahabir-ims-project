@@ -55,7 +55,9 @@ const ALL_MODULES: AppModule[] = [
     title: "IMS Stock",
     description: "Real-time inventory closing stock showcase",
     category: "inventory",
+    route: "/ims-stock",
     faIcon: "box",
+    badge: "Live",
   },
   {
     id: "segregate",
@@ -236,7 +238,9 @@ const ALL_MODULES: AppModule[] = [
     title: "Generate QR",
     description: "Create & print barcode/QR labels for items",
     category: "operations",
+    route: "/generate-qr",
     faIcon: "qrcode",
+    badge: "Active",
   },
 
   // Account Category
@@ -281,18 +285,6 @@ export default function DashboardScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearchModal, setShowSearchModal] = useState(false);
 
-  // AI Chatbot Modal State
-  const [showAiModal, setShowAiModal] = useState(false);
-  const [chatMessages, setChatMessages] = useState<
-    { role: "ai" | "user"; text: string }[]
-  >([
-    {
-      role: "ai",
-      text: "Namaste! I am Mahabir AI. Need to check stock, delegate a task, or view reports? How can I help you?",
-    },
-  ]);
-  const [chatInput, setChatInput] = useState("");
-
   // Feedback Modal State
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackTab, setFeedbackTab] = useState<
@@ -307,10 +299,9 @@ export default function DashboardScreen() {
   // Responsive mobile-first screen layout calculations
   const { width: windowWidth } = useWindowDimensions();
   const isMobile = windowWidth < 600;
-  const isSmallScreen = windowWidth < 380;
 
   const containerPadding = isMobile ? 12 : 20;
-  const contentWidth = Math.min(windowWidth - containerPadding * 2, 960);
+  const contentWidth = Math.min(windowWidth - containerPadding * 2, 1320);
   const numColumns = isMobile ? 2 : windowWidth < 900 ? 3 : 4;
   const gridGap = isMobile ? 10 : 14;
   const cardWidth = Math.floor(
@@ -417,26 +408,6 @@ export default function DashboardScreen() {
     }
   }
 
-  function sendAiMessage() {
-    if (!chatInput.trim()) return;
-    const userMsg = chatInput.trim();
-    setChatMessages((prev) => [...prev, { role: "user", text: userMsg }]);
-    setChatInput("");
-
-    setTimeout(() => {
-      let reply =
-        "Dhanyawaad! Main Mahabir IMS me aapki request process kar raha hu.";
-      if (userMsg.toLowerCase().includes("stock")) {
-        reply =
-          "Stock update: Aap 'IMS In/Out' module se live entries submit kar sakte hain!";
-      } else if (userMsg.toLowerCase().includes("task")) {
-        reply =
-          "Task assignment: Delegation Form aur Task Manager modules online hain.";
-      }
-      setChatMessages((prev) => [...prev, { role: "ai", text: reply }]);
-    }, 600);
-  }
-
   function submitFeedback() {
     if (!feedbackText.trim()) {
       if (Platform.OS === "web") {
@@ -501,18 +472,18 @@ export default function DashboardScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       {/* 1. TOP HEADER / NAVBAR */}
-      <View style={[styles.navbar, { paddingHorizontal: isMobile ? 12 : 16 }]}>
+      <View style={[styles.navbar, { paddingHorizontal: isMobile ? 12 : 20 }]}>
         <View style={styles.navLeft}>
           <Image
             source={require("@/assets/images/mahabir-logo.png")}
-            style={[styles.navLogo, isMobile && { width: 32, height: 32 }]}
+            style={[
+              styles.navLogo,
+              isMobile
+                ? { width: 145, height: 36 }
+                : { width: 185, height: 45 },
+            ]}
             resizeMode="contain"
           />
-          <View style={styles.brandContainer}>
-            {!isSmallScreen && (
-              <Text style={styles.navSubBrand}>IMS, PMS & Task System</Text>
-            )}
-          </View>
         </View>
 
         <View style={[styles.navRight, isMobile && { gap: 6 }]}>
@@ -641,6 +612,8 @@ export default function DashboardScreen() {
               </Text>
             </TouchableOpacity>
           </View>
+
+          {/* 3.1 CORE BUSINESS SYSTEMS SHOWCASE (IMS, PMS & TASK SYSTEM) */}
 
           {/* 4. CATEGORY SELECTOR CHIPS with FontAwesome Icons */}
           <ScrollView
@@ -782,16 +755,6 @@ export default function DashboardScreen() {
         </View>
       </ScrollView>
 
-      {/* 6. FLOATING MAHABIR AI CHATBOT TRIGGER BUTTON */}
-      <TouchableOpacity
-        style={styles.floatingAiBtn}
-        onPress={() => setShowAiModal(true)}
-        activeOpacity={0.85}
-      >
-        <FontAwesome5 name="robot" size={24} color="#FFFFFF" />
-        <View style={styles.aiBadgeDot} />
-      </TouchableOpacity>
-
       {/* 7. SEARCH MODAL */}
       <Modal visible={showSearchModal} transparent animationType="fade">
         <SafeAreaView style={styles.modalBackdrop}>
@@ -839,69 +802,6 @@ export default function DashboardScreen() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
-          </View>
-        </SafeAreaView>
-      </Modal>
-
-      {/* 8. MAHABIR AI CHATBOT PANEL MODAL */}
-      <Modal visible={showAiModal} transparent animationType="slide">
-        <SafeAreaView style={styles.modalBackdrop}>
-          <View style={styles.aiChatModalCard}>
-            <View style={styles.aiModalHeader}>
-              <View style={styles.aiHeaderLeft}>
-                <View style={styles.aiAvatarBox}>
-                  <FontAwesome5 name="robot" size={16} color="#FFFFFF" />
-                </View>
-                <View>
-                  <Text style={styles.aiHeaderTitle}>Mahabir AI</Text>
-                  <Text style={styles.aiHeaderSubtitle}>
-                    IMS Intelligent Assistant
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => setShowAiModal(false)}>
-                <FontAwesome5 name="times" size={16} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={styles.aiChatMessagesArea}>
-              {chatMessages.map((msg, index) => (
-                <View
-                  key={index}
-                  style={[
-                    styles.chatBubble,
-                    msg.role === "user" ? styles.userBubble : styles.aiBubble,
-                  ]}
-                >
-                  <Text
-                    style={
-                      msg.role === "user"
-                        ? styles.userBubbleText
-                        : styles.aiBubbleText
-                    }
-                  >
-                    {msg.text}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-
-            <View style={styles.aiInputArea}>
-              <TextInput
-                style={styles.aiTextInput}
-                placeholder="Type your message..."
-                placeholderTextColor="#9CA3AF"
-                value={chatInput}
-                onChangeText={setChatInput}
-                onSubmitEditing={sendAiMessage}
-              />
-              <TouchableOpacity
-                style={styles.aiSendBtn}
-                onPress={sendAiMessage}
-              >
-                <FontAwesome5 name="paper-plane" size={13} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
           </View>
         </SafeAreaView>
       </Modal>
@@ -1206,21 +1106,23 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   navLogo: {
-    width: 38,
-    height: 38,
+    width: 185,
+    height: 45,
   },
   brandContainer: {
     justifyContent: "center",
   },
   navBrand: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: "800",
     color: "#7A0C2E",
     letterSpacing: 0.5,
   },
   navSubBrand: {
-    fontSize: 10,
-    color: "#6B7280",
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#4B5563",
+    marginTop: 2,
   },
   navRight: {
     flexDirection: "row",
@@ -1330,8 +1232,143 @@ const styles = StyleSheet.create({
   },
   container: {
     width: "100%",
-    maxWidth: 960,
+    maxWidth: 1320,
     alignSelf: "center",
+  },
+
+  // Core Business Portals (IMS, PMS & Task System)
+  coreSystemsSection: {
+    marginBottom: 24,
+  },
+  coreSystemsTitleRow: {
+    marginBottom: 12,
+  },
+  coreSystemsTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#111827",
+  },
+  coreSystemsSub: {
+    fontSize: 12,
+    color: "#6B7280",
+    marginTop: 2,
+  },
+  coreSystemsGrid: {
+    flexDirection: "row",
+    gap: 14,
+  },
+  corePortalCard: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    shadowColor: "#000",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+    justifyContent: "space-between",
+    minHeight: 175,
+  },
+  corePortalIms: {
+    borderTopWidth: 4,
+    borderTopColor: "#7A0C2E",
+  },
+  corePortalPms: {
+    borderTopWidth: 4,
+    borderTopColor: "#B45309",
+  },
+  corePortalTasks: {
+    borderTopWidth: 4,
+    borderTopColor: "#1D4ED8",
+  },
+  corePortalTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  corePortalIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  coreBadgeIms: {
+    backgroundColor: "#FCE7EB",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  coreBadgeTextIms: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#7A0C2E",
+  },
+  coreBadgePms: {
+    backgroundColor: "#FEF3C7",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  coreBadgeTextPms: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#B45309",
+  },
+  coreBadgeTasks: {
+    backgroundColor: "#DBEAFE",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  coreBadgeTextTasks: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#1D4ED8",
+  },
+  corePortalName: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#111827",
+    marginBottom: 4,
+  },
+  corePortalDescription: {
+    fontSize: 12,
+    color: "#6B7280",
+    lineHeight: 17,
+    marginBottom: 14,
+  },
+  corePortalFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  coreActionPill: {
+    backgroundColor: "#7A0C2E",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 6,
+  },
+  coreActionPillText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  coreSubActionBtn: {
+    backgroundColor: "#FDF2F4",
+    borderWidth: 1,
+    borderColor: "#FCE7EB",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  coreSubActionText: {
+    color: "#7A0C2E",
+    fontSize: 12,
+    fontWeight: "700",
   },
 
   // Welcome Hero Card (Time-based greeting, no raw email)

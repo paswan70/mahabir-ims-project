@@ -21,7 +21,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "permissions": [
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -45,7 +46,13 @@
           "cameraPermission": "Allow Mahabir IMS to access your camera to scan QR codes for inventory tracking."
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Mahabir IMS to access your microphone so you can speak to Mahabir AI."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
